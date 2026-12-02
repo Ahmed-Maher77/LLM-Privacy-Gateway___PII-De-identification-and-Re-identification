@@ -34,7 +34,7 @@ run each one.
   - [Engineering and maturity](#engineering-and-maturity)
   - [Strengths and trade-offs](#strengths-and-trade-offs)
 - [Getting started](#getting-started)
-- [Stage profiling (S37-P1)](#stage-profiling-s37-p1)
+- [Stage profiling](#stage-profiling)
 - [Running the benchmark](#running-the-benchmark)
 - [Repository layout](#repository-layout)
 - [Working with the submodules](#working-with-the-submodules)
@@ -285,7 +285,7 @@ npm install
 npm run dev                    # masks test_data/mockup_interview.txt into reports/
 ```
 
-## Stage profiling (S37-P1)
+## Stage profiling
 
 The parent repository can profile the timed stages in variant 05 without
 modifying its submodule. The profiler imports the checked-out package directly,
@@ -306,8 +306,8 @@ The measured run enables `regex`, `registry`, `domain`, and `qwen` (using local
 Ollama `llama3.2:latest` at `http://127.0.0.1:11434` instead of variant 05's
 default `qwen2.5:7b-instruct`, and using `llama3.2:latest` for the downstream
 LLM). Variant 05's default ML detectors `presidio` (spaCy `en_core_web_lg`) and
-`ner` (`dslim/bert-base-NER`) were excluded because their local models are not
-installed in this environment and are out of scope for this profile. From the
+`ner` (`dslim/bert-base-NER`) were left out of this profile, which focuses on the
+LLM-based stages; enable them with `GATEWAY_DETECTORS_ENABLED` to profile them too. From the
 repository root in PowerShell:
 
 ```powershell
@@ -364,6 +364,8 @@ leaks, plus `summary.md`. The method is described in
 ├── 05-python-presidio-bert-qwen-gateway/    submodule
 ├── 06-ts-winknlp-lite/                      submodule
 ├── benchmark/                               shared document, labels, adapters and runner
+├── profiling/                               stage profiler for variant 05, its tests and report
+├── docs/                                    evidence map
 ├── LICENSE
 └── README.md
 ```
@@ -392,7 +394,7 @@ To pull the latest commit of every branch: `git submodule update --remote`.
 
 All test data and the benchmark document are synthetic: names, emails, phone
 numbers, card numbers, IBANs and addresses are invented or standard
-documentation examples
+documentation examples.
 
 ## License
 
