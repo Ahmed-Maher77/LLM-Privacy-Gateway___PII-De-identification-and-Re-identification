@@ -293,6 +293,36 @@ npm install
 npm run dev                    # masks test_data/mockup_interview.txt into reports/
 ```
 
+## Stage profiling (S37-P1)
+
+The parent repository can profile the timed stages in variant 05 without
+modifying its submodule. The profiler imports the checked-out package directly
+and writes its measured report to [`profiling/s37-p1-report.md`](profiling/s37-p1-report.md).
+Its environment is isolated under `profiling/.venv/` (git-ignored).
+
+The measured run uses local Ollama `llama3.2:latest` for both the Qwen detector
+and the downstream LLM. It needs the 05 variant's Python dependencies and a
+running Ollama service with that model pulled. From the repository root in
+PowerShell:
+
+```powershell
+$env:GATEWAY_DETECTORS_ENABLED='regex,registry,domain'
+$env:GATEWAY_OLLAMA_MODEL='llama3.2:latest'
+$env:GATEWAY_OLLAMA_BASE_URL='http://127.0.0.1:11434'
+$env:GATEWAY_QWEN_ENABLED='true'
+$env:GATEWAY_QWEN_MODEL='llama3.2:latest'
+$env:GATEWAY_QWEN_BASE_URL='http://127.0.0.1:11434'
+profiling/.venv/Scripts/python.exe profiling/profile_pipeline.py --runs 30 --warmup 1
+```
+
+The report includes p50/p95 for each observed stage and identifies the
+bottleneck by p50. The profiler requires at least 20 measured runs so p95 is
+supported by its sample count. Its percentile aggregation tests run with:
+
+```powershell
+profiling/.venv/Scripts/python.exe -m unittest discover -s profiling -p "test_*.py" -v
+```
+
 ## Running the benchmark
 
 Install the implementations you want to compare (as above), then from the
