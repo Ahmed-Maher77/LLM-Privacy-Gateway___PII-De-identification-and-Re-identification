@@ -34,6 +34,7 @@ run each one.
   - [Engineering and maturity](#engineering-and-maturity)
   - [Strengths and trade-offs](#strengths-and-trade-offs)
 - [Getting started](#getting-started)
+- [Stage profiling (S37-P1)](#stage-profiling-s37-p1)
 - [Running the benchmark](#running-the-benchmark)
 - [Repository layout](#repository-layout)
 - [Working with the submodules](#working-with-the-submodules)
@@ -282,6 +283,58 @@ uv run privacy-gateway run test_data/sme_meeting_transcript.txt --print-answer  
 cd 06-ts-winknlp-lite
 npm install
 npm run dev                    # masks test_data/mockup_interview.txt into reports/
+```
+
+## Stage profiling (S37-P1)
+
+The parent repository can profile the timed stages in variant 05 without
+modifying its submodule. The profiler imports the checked-out package directly,
+resolves variant 05's relative `config/` and `resources/` paths, constructs the
+detectors and Ollama clients once for reuse across runs, and writes its measured
+report to [`profiling/s37-p1-report.md`](profiling/s37-p1-report.md). See also
+[the evidence map](docs/skills-evidence.md).
+
+Its environment is isolated under `profiling/.venv/` (git-ignored). Create it
+from variant 05's dependencies using `uv`:
+
+```powershell
+uv venv profiling/.venv --python 3.12
+uv pip install --python profiling/.venv/Scripts/python.exe -r 05-python-presidio-bert-qwen-gateway/pyproject.toml pytest
+```
+
+The measured run enables `regex`, `registry`, `domain`, and `qwen` (using local
+Ollama `llama3.2:latest` at `http://127.0.0.1:11434` instead of variant 05's
+default `qwen2.5:7b-instruct`, and using `llama3.2:latest` for the downstream
+LLM). Variant 05's default ML detectors `presidio` (spaCy `en_core_web_lg`) and
+`ner` (`dslim/bert-base-NER`) were excluded because their local models are not
+installed in this environment and are out of scope for this profile. From the
+repository root in PowerShell:
+
+```powershell
+$env:GATEWAY_DETECTORS_ENABLED='regex,registry,domain'
+$env:GATEWAY_LLM_PROVIDER='ollama'
+$env:GATEWAY_OLLAMA_MODEL='llama3.2:latest'
+$env:GATEWAY_OLLAMA_BASE_URL='http://127.0.0.1:11434'
+$env:GATEWAY_QWEN_ENABLED='true'
+$env:GATEWAY_QWEN_MODEL='llama3.2:latest'
+$env:GATEWAY_QWEN_BASE_URL='http://127.0.0.1:11434'
+profiling/.venv/Scripts/python.exe profiling/profile_pipeline.py --runs 30 --warmup 1
+```
+
+In the committed 30-run CPU profile (`benchmark/sample.txt`, 1 warmup excluded),
+the p50 bottleneck is `detect.qwen` (`94.438064 s` p50, `131.044730 s` p95),
+followed by `llm.invoke` (`42.098499 s` p50, `54.308055 s` p95), with
+end-to-end wall time `141.198980 s` p50 (`181.419466 s` p95) and `0/30`
+degraded-detector runs. The report also lists result status `degraded` for all
+30 runs: variant 05's re-identification step (`reidentification/restorer.py`)
+sets that status when the model's answer contains drifted or unknown
+placeholders or a non-critical raw value, so it reflects `llama3.2:latest`
+output quality, not a timing or detector failure. The profiler does not record
+which of those causes fired. The profiler requires at least 20 measured runs so p95
+is supported by its sample count. Its unit tests run with:
+
+```powershell
+profiling/.venv/Scripts/python.exe -m pytest -q profiling
 ```
 
 ## Running the benchmark
