@@ -11,15 +11,6 @@ and replace it before the text reaches a large language model (LLM) or leaves
 the machine. Two of them also put the original values back into the model's
 answer.
 
-## Stage profiling
-
-The requested repeated per-stage profile for a timed implementation is not
-available in this checkout yet. The implementation submodules could not be
-fetched during this run, so no pipeline timings or generated report are claimed.
-See [the evidence map](docs/skills-evidence.md) for the exact status and the
-commands needed to complete the profile when the submodule source and local
-Ollama model are available.
-
 They span the whole design space, from a 5 MB rule-based library that answers in
 milliseconds to multi-model gateways with fail-closed verification. This README
 compares them side by side, with a shared benchmark, and shows how to install and
@@ -43,6 +34,7 @@ run each one.
   - [Engineering and maturity](#engineering-and-maturity)
   - [Strengths and trade-offs](#strengths-and-trade-offs)
 - [Getting started](#getting-started)
+- [Stage profiling (S37-P1)](#stage-profiling-s37-p1)
 - [Running the benchmark](#running-the-benchmark)
 - [Repository layout](#repository-layout)
 - [Working with the submodules](#working-with-the-submodules)
@@ -296,17 +288,31 @@ npm run dev                    # masks test_data/mockup_interview.txt into repor
 ## Stage profiling (S37-P1)
 
 The parent repository can profile the timed stages in variant 05 without
-modifying its submodule. The profiler imports the checked-out package directly
-and writes its measured report to [`profiling/s37-p1-report.md`](profiling/s37-p1-report.md).
-Its environment is isolated under `profiling/.venv/` (git-ignored).
+modifying its submodule. The profiler imports the checked-out package directly,
+resolves variant 05's relative `config/` and `resources/` paths, constructs the
+detectors and Ollama clients once for reuse across runs, and writes its measured
+report to [`profiling/s37-p1-report.md`](profiling/s37-p1-report.md). See also
+[the evidence map](docs/skills-evidence.md).
 
-The measured run uses local Ollama `llama3.2:latest` for both the Qwen detector
-and the downstream LLM. It needs the 05 variant's Python dependencies and a
-running Ollama service with that model pulled. From the repository root in
-PowerShell:
+Its environment is isolated under `profiling/.venv/` (git-ignored). Create it
+from variant 05's dependencies using `uv`:
+
+```powershell
+uv venv profiling/.venv --python 3.12
+uv pip install --python profiling/.venv/Scripts/python.exe -r 05-python-presidio-bert-qwen-gateway/pyproject.toml pytest
+```
+
+The measured run enables `regex`, `registry`, `domain`, and `qwen` (using local
+Ollama `llama3.2:latest` at `http://127.0.0.1:11434` instead of variant 05's
+default `qwen2.5:7b-instruct`, and using `llama3.2:latest` for the downstream
+LLM). Variant 05's default ML detectors `presidio` (spaCy `en_core_web_lg`) and
+`ner` (`dslim/bert-base-NER`) were excluded because their local models are not
+installed in this environment and are out of scope for this profile. From the
+repository root in PowerShell:
 
 ```powershell
 $env:GATEWAY_DETECTORS_ENABLED='regex,registry,domain'
+$env:GATEWAY_LLM_PROVIDER='ollama'
 $env:GATEWAY_OLLAMA_MODEL='llama3.2:latest'
 $env:GATEWAY_OLLAMA_BASE_URL='http://127.0.0.1:11434'
 $env:GATEWAY_QWEN_ENABLED='true'
@@ -315,12 +321,20 @@ $env:GATEWAY_QWEN_BASE_URL='http://127.0.0.1:11434'
 profiling/.venv/Scripts/python.exe profiling/profile_pipeline.py --runs 30 --warmup 1
 ```
 
-The report includes p50/p95 for each observed stage and identifies the
-bottleneck by p50. The profiler requires at least 20 measured runs so p95 is
-supported by its sample count. Its percentile aggregation tests run with:
+In the committed 30-run CPU profile (`benchmark/sample.txt`, 1 warmup excluded),
+the p50 bottleneck is `detect.qwen` (`94.438064 s` p50, `131.044730 s` p95),
+followed by `llm.invoke` (`42.098499 s` p50, `54.308055 s` p95), with
+end-to-end wall time `141.198980 s` p50 (`181.419466 s` p95) and `0/30`
+degraded-detector runs. The report also lists result status `degraded` for all
+30 runs: variant 05's re-identification step (`reidentification/restorer.py`)
+sets that status when the model's answer contains drifted or unknown
+placeholders or a non-critical raw value, so it reflects `llama3.2:latest`
+output quality, not a timing or detector failure. The profiler does not record
+which of those causes fired. The profiler requires at least 20 measured runs so p95
+is supported by its sample count. Its unit tests run with:
 
 ```powershell
-profiling/.venv/Scripts/python.exe -m unittest discover -s profiling -p "test_*.py" -v
+profiling/.venv/Scripts/python.exe -m pytest -q profiling
 ```
 
 ## Running the benchmark
