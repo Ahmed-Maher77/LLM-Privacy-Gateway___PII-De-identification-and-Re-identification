@@ -11,6 +11,15 @@ and replace it before the text reaches a large language model (LLM) or leaves
 the machine. Two of them also put the original values back into the model's
 answer.
 
+## Stage profiling
+
+The requested repeated per-stage profile for a timed implementation is not
+available in this checkout yet. The implementation submodules could not be
+fetched during this run, so no pipeline timings or generated report are claimed.
+See [the evidence map](docs/skills-evidence.md) for the exact status and the
+commands needed to complete the profile when the submodule source and local
+Ollama model are available.
+
 They span the whole design space, from a 5 MB rule-based library that answers in
 milliseconds to multi-model gateways with fail-closed verification. This README
 compares them side by side, with a shared benchmark, and shows how to install and
